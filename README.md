@@ -9,17 +9,35 @@ The project explores how resources in separate VPCs can communicate using their 
 **Region:** US East (Ohio) — `us-east-2`  
 **Services:** Amazon VPC, VPC Peering, Amazon EC2, Route Tables, Security Groups
 
+This repository is a project report and evidence archive, not an infrastructure deployment package. Console states and connectivity results below describe the lab when it was performed; they do not indicate that AWS resources are still deployed or active.
+
+## Contents
+
+- [Architecture](#architecture)
+- [Project overview](#project-overview)
+- [Network configuration](#network-configuration)
+- [Implementation](#implementation)
+- [Connectivity testing and results](#connectivity-testing-and-results)
+- [Evidence gallery](#evidence-gallery)
+- [Complete evidence index](#complete-evidence-index)
+- [Troubleshooting notes](#troubleshooting-notes)
+- [Security considerations](#security-considerations)
+- [Repository structure](#repository-structure)
+- [References](#references)
+
 ---
 
 ## Architecture
 
-The following architecture diagram is included in the project repository.
+The original [target architecture diagram](02_Architecture/AWS_VPC_Peering_Target_Architecture.png) is available in the repository and below.
 
 ![AWS VPC Peering Architecture](02_Architecture/AWS_VPC_Peering_Target_Architecture.png)
 
 [View full-size architecture diagram](02_Architecture/AWS_VPC_Peering_Target_Architecture.png)
 
 [Read the detailed project report (PDF)](01_Report/AWS-VPC-Peering-Report.pdf)
+
+The diagram is labelled as a problem/target architecture, not an exact inventory of the captured lab. For example, it illustrates an additional EC2 application server in VPC 1 and example host addresses; the lab evidence documents one EC2 instance in each VPC. Use the report and evidence screenshots for observed lab details.
 
 ## Project Overview
 
@@ -51,49 +69,26 @@ The lab involved:
 
 ## Network Configuration
 
-### VPC 1 — EWB_AWS_Internship_VPC1
-
-| Configuration | Value |
+| Component | Lab configuration |
 |---|---|
-| VPC name | `EWB_AWS_Internship_VPC1` |
-| IPv4 CIDR | `28.0.0.0/16` |
-| EC2 instance | `EWB_VPC1_EC2` |
-| Security group | `EWB_VPC1_EC2_SG` |
-| Route table | `EWB_Public_Route_Table` |
-
-### VPC 2 — EWB_AWS_Internship_VPC2
-
-| Configuration | Value |
-|---|---|
-| VPC name | `EWB_AWS_Internship_VPC2` |
-| IPv4 CIDR | `28.200.0.0/16` |
-| EC2 instance | `EWB_VPC2_EC2` |
-| Security group | `EWB_VPC2_EC2_SG` |
-| Public IPv4 | None shown for the instance in the project evidence |
-
-### VPC Peering Connection
-
-| Configuration | Value |
-|---|---|
-| Connection name | `EWB_VPC_Peering` |
-| Region | `us-east-2` |
-| Observed status | Active |
-
-The project evidence records an active peering connection between the two VPCs.
+| AWS Region | US East (Ohio), `us-east-2` |
+| VPC 1 | `EWB_AWS_Internship_VPC1` — `28.0.0.0/16` |
+| VPC 2 | `EWB_AWS_Internship_VPC2` — `28.200.0.0/16` |
+| EC2 instances | `EWB_VPC1_EC2` in VPC 1; `EWB_VPC2_EC2` in VPC 2 |
+| VPC Peering connection | `EWB_VPC_Peering`; shown as **Active** in the lab evidence |
+| Route tables | VPC 1 route table has a route to `28.200.0.0/16`; VPC 2 route table has a route to `28.0.0.0/16` |
+| Security groups | Rules include SSH over TCP port `22` and ICMP for the documented tests |
+| VPC 2 instance public IPv4 | None shown in the supplied instance evidence |
 
 ### CIDR Addressing Note
 
-The lab uses `28.0.0.0/16` and `28.200.0.0/16`. These ranges are outside the private IPv4 ranges specified by RFC 1918.
+The lab uses `28.0.0.0/16` and `28.200.0.0/16`. Both are outside the private IPv4 ranges specified by RFC 1918; they are public IPv4 address space, not RFC 1918 private ranges. Using public address space for a VPC can conflict with destinations on the public internet.
 
-AWS supports publicly routable CIDR blocks for VPCs, but recommends RFC 1918 address ranges for new VPC configurations. The original lab ranges are retained here to accurately document the completed exercise.
-
-For future environments, use suitable, non-overlapping RFC 1918 ranges such as:
+The original lab ranges are retained here to accurately document the exercise. For new environments, AWS recommends choosing non-overlapping RFC 1918 ranges, after checking for conflicts with connected networks. Examples include:
 
 - `10.0.0.0/16`
 - `172.16.0.0/16`
 - `192.168.0.0/20`
-
-Choose ranges after checking for conflicts with other connected networks.
 
 ## Implementation
 
@@ -142,17 +137,15 @@ The project evidence includes:
 
 - SSH access using TCP port `22`.
 - ICMP rules for ping-based connectivity testing.
-- A restricted SSH source using a single IPv4 address with a `/32` mask in one of the captured rules.
+- SSH rules scoped to single IPv4 addresses with `/32` masks in the captured rules.
 
 Security group rules should follow the principle of least privilege. Restrict SSH access to trusted sources and avoid unnecessarily exposing management ports to the internet.
 
 ### Step 6 — Establish SSH Connectivity
 
-Used Windows PowerShell and SSH to access the first EC2 instance.
+Used Windows PowerShell and OpenSSH to access the first EC2 instance through its public IPv4 address.
 
-A proxy-based SSH connection was then used to access the second instance through the first instance.
-
-This provided a way to reach the second EC2 instance without assigning it a public IPv4 address.
+A proxy-based SSH connection using `ProxyCommand` (`-W %h:%p`) then reached the second instance through the first. The second instance had no public IPv4 address in the supplied evidence; its private key remained on the client machine and is not included in this repository.
 
 Private SSH keys should remain outside the repository and must never be committed to GitHub.
 
@@ -162,15 +155,14 @@ Connectivity was tested using PowerShell and Linux terminal commands.
 
 | Test | Observed result |
 |---|---|
-| TCP connectivity to the first EC2 instance on port 22 | Successful |
+| TCP connectivity from the client to the first EC2 instance on port 22 | Successful |
 | SSH access to the first EC2 instance | Successful |
-| SSH proxy access to the second EC2 instance | Successful |
-| Ping from VPC 1 instance to VPC 2 instance | Successful in later test |
-| Ping from VPC 2 instance to VPC 1 instance | Successful |
-| Initial ICMP connectivity test | Failed |
-| ICMP connectivity after troubleshooting | Successful |
+| SSH proxy access through the first instance to the second EC2 instance | Successful |
+| Ping from VPC 1 to VPC 2 | Successful in later evidence (4 replies received) |
+| Ping from VPC 2 to VPC 1 | Successful (4 replies received) |
+| Earlier ICMP test | Failed (100% packet loss); a later test succeeded after troubleshooting |
 
-The evidence includes successful forward and reverse ping tests, along with an earlier failed ICMP test and a subsequent recovery test.
+The screenshots show the failed test and later successful tests, but do not establish a definitive cause for the initial packet loss. The report also notes that no pre-peering ping or SSH baseline was captured. Results are observations from the lab, not a live connectivity check.
 
 A successful ping confirms ICMP reachability at the time of testing. It does not independently verify every application protocol or service.
 
@@ -223,7 +215,7 @@ All 17 evidence screenshots are maintained in `03_Evidence_Screenshots/`.
 | 01 | [01_VPC_Peering_Active.png](03_Evidence_Screenshots/01_VPC_Peering_Active.png) | Active VPC Peering connection |
 | 02 | [02_VPC1_Route_Table.png](03_Evidence_Screenshots/02_VPC1_Route_Table.png) | VPC 1 route table |
 | 03 | [03_VPC2_Route_Table.png](03_Evidence_Screenshots/03_VPC2_Route_Table.png) | VPC 2 route table |
-| 04 | [04_Third_Route_Table.png](03_Evidence_Screenshots/04_Third_Route_Table.png) | Additional route table evidence |
+| 04 | [04_Third_Route_Table.png](03_Evidence_Screenshots/04_Third_Route_Table.png) | Additional capture of the VPC 1 public route table |
 | 05 | [05_VPC1_Security_Group.png](03_Evidence_Screenshots/05_VPC1_Security_Group.png) | VPC 1 security group |
 | 06 | [06_VPC2_Security_Group.png](03_Evidence_Screenshots/06_VPC2_Security_Group.png) | VPC 2 security group |
 | 07 | [07_VPC2_Security_Group_SSH_Rule.png](03_Evidence_Screenshots/07_VPC2_Security_Group_SSH_Rule.png) | VPC 2 SSH rule |
@@ -272,8 +264,8 @@ Through this project, I practised:
 - Restrict SSH inbound rules to trusted source addresses.
 - Permit only the protocols and ports required for the task.
 - Review security group and network ACL rules before deployment.
-- Check screenshots for AWS account IDs and other sensitive information before sharing them publicly.
-- The cleanup evidence image is identified as manually redacted.
+- AWS account-owner IDs visible in screenshots 01–07 have been redacted; the original image dimensions are preserved. No other screenshot content was changed. The cleanup evidence screenshot is identified as manually redacted in the original project.
+- The report PDF and architecture diagram are unchanged.
 
 ## Limitations and Future Improvements
 
